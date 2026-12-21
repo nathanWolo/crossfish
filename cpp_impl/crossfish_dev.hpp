@@ -10,8 +10,11 @@
 #include <mutex>
 #include <vector>
 
-// Experiment base, frozen 2026-10-07 (ProbCut): identical to crossfish_prev.hpp apart
+// Experiment base, frozen 2026-12-21: identical to crossfish_prev.hpp apart
 // from this comment and the class name. Edit only this file while testing.
+// Frozen 2026-12-21: reduce late moves one ply less at ordering score >= 100.
+// W1 at 90 ms vs 219f0f8, N=7536, 1359-4932-1245, +5.26 +/- 4.18 Elo,
+// LLR +3.023 (0 vs +5), no timeouts. See improvement log section 70.
 // Frozen 2026-09-30 (section 62): continuation history in move ordering,
 // cont_hist[stm][previous move][move] with history's bonus / malus /
 // gravity / halving, weight ~1/20. Pooled SPRTs at CodinGame-scaled budgets

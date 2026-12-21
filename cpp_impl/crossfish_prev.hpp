@@ -10,6 +10,9 @@
 #include <mutex>
 #include <vector>
 
+// Frozen 2026-12-21: reduce late moves one ply less at ordering score >= 100.
+// W1 at 90 ms vs 219f0f8, N=7536, 1359-4932-1245, +5.26 +/- 4.18 Elo,
+// LLR +3.023 (0 vs +5), no timeouts. See improvement log section 70.
 // Frozen 2026-09-30 (section 62): continuation history in move ordering,
 // cont_hist[stm][previous move][move] with history's bonus / malus /
 // gravity / halving, weight ~1/20. Pooled SPRTs at CodinGame-scaled budgets
@@ -2166,7 +2169,7 @@ class CrossfishPrev {
                         (move_keys[i] > MOVE_KEY_ZERO || (i >= 2 && !capture));
                     if (do_lmr) {
                         reduction = lmr_table[std::min(depth, LMR_MAX_DEPTH - 1)][std::min(i, LMR_MAX_MOVES - 1)];
-                        if (pv_node && reduction > 0) reduction--;
+                        reduction = adjust_lmr(reduction, pv_node, move_keys[i]);
                     }
                     if (reduction > depth - 1) reduction = std::max(0, depth - 1);
                     val = -search_child(board, depth - 1 - reduction + extension, ply + 1, -alpha - 1, -alpha);
@@ -2566,6 +2569,15 @@ class CrossfishPrev {
         static constexpr int MOVE_KEY_BIAS = 1 << 20;
         // Keys with score < 0, i.e. (BIAS - score) > BIAS, all exceed this.
         static constexpr int MOVE_KEY_ZERO = (MOVE_KEY_BIAS << 8) | 255;
+        // Several good moves can compete at one node. Give a late move
+        // scoring at least 100 one extra ply, on top of the PV adjustment.
+        // Include every tie at 100 regardless of the packed move's low byte.
+        static constexpr int MOVE_KEY_STRONG = ((MOVE_KEY_BIAS - 100) << 8) | 255;
+        static int adjust_lmr(int reduction, bool pv_node, int key) {
+            if (pv_node && reduction > 0) reduction--;
+            if (key <= MOVE_KEY_STRONG && reduction > 0) reduction--;
+            return reduction;
+        }
         static int pack_move_key(int score, FastMove move) {
             return ((MOVE_KEY_BIAS - score) << 8) | move;
         }
