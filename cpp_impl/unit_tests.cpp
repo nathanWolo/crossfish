@@ -724,6 +724,25 @@ static void test_eval_free_move_bonus(TestCtx &ctx) {
     CHECK(seen >= 1);
 }
 
+static void test_lmr_ordering_score(TestCtx &ctx) {
+    // The low byte breaks move-order ties and must not break score ties.
+    for (int mb = 0; mb < 9; ++mb) {
+        for (int sq = 0; sq < 9; ++sq) {
+            const int move = (mb << 4) | sq;
+            const int below = CrossfishDev::pack_move_key(99, move);
+            const int at = CrossfishDev::pack_move_key(100, move);
+            const int above = CrossfishDev::pack_move_key(101, move);
+            CHECK_EQ(CrossfishDev::adjust_lmr(3, false, below), 3);
+            CHECK_EQ(CrossfishDev::adjust_lmr(3, true, below), 2);
+            CHECK_EQ(CrossfishDev::adjust_lmr(3, false, at), 2);
+            CHECK_EQ(CrossfishDev::adjust_lmr(3, true, at), 1);
+            CHECK_EQ(CrossfishDev::adjust_lmr(3, false, above), 2);
+            CHECK_EQ(CrossfishDev::adjust_lmr(1, true, at), 0);
+            CHECK_EQ(CrossfishDev::adjust_lmr(0, false, above), 0);
+        }
+    }
+}
+
 static void test_search_returns_legal(TestCtx &ctx) {
     std::mt19937 rng(123);
     CrossfishDev bot;
@@ -1907,6 +1926,7 @@ int main() {
         {"mini_index_and_lut", test_mini_index_and_lut},
         {"eval_consistency", test_eval_consistency},
         {"eval_free_move_bonus", test_eval_free_move_bonus},
+        {"lmr_ordering_score", test_lmr_ordering_score},
         {"search_returns_legal", test_search_returns_legal},
         {"search_takes_instant_win", test_search_takes_instant_win},
         {"ttentry_layout_matches_store", test_ttentry_layout_matches_store},
