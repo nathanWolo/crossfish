@@ -4846,7 +4846,7 @@ run helped select the port.
   identical launchers. `CF_PROTOCOL_GAMES=100 make cg-native-check` passed
   100/100 games with no book replies. The slowest first turn took 307.1 ms.
   Across 1,100 later replies the median was 90.1 ms and the maximum 90.5 ms.
-- The full GCC 11.2 gate passed locally against `219f0f8` with three
+- The full GCC 11.2 gate on `c68e0c4` passed locally against `219f0f8` with three
   workers and the default thresholds. The C++ file matched a fresh
   minification, 82,107 UTF-16 units. Full-budget throughput was 10,937
   vs 11,170 nodes/ms over 16 pairs, **0.979** (95% interval 0.962–0.997).
@@ -4873,3 +4873,25 @@ SPRT book traversal (offsets 30,000–31,999, fingerprint
 the estimate with `tools/sprt_merge.py`'s `pentanomial_elo`. Each opening
 was used once per colour. This was local self-play. No ladder submission
 was made.
+
+### Reproducing the evaluation across compilers
+
+The Ubuntu 26.04 CI job on `c68e0c4` failed the pinned NNUE table hashes
+for T, TP and F. I reproduced the same three mismatches on both `219f0f8`
+and `c68e0c4` with GCC 15.2 targeting `x86-64-v3`. The default target in
+my Ubuntu 26.04 container passed. Fusing a multiply and add during the
+start-up bake can change the final integer after rounding. The old
+standalone build with FMA still matched at depths 5 and 7, but at depth 9
+it searched 1,934,639 nodes instead of 1,930,524.
+
+On FMA-enabled GCC targets, `nnue_b64.hpp` now disables contraction only
+in the encoder and projection functions. The expected hashes and weights
+are unchanged. The 34 C++ tests, verification, port checks, minified build
+checks and both Python suites passed with `-march=x86-64-v3`. The depth-9
+and depth-16 fingerprints matched again.
+
+With this guard applied to the pre-freeze source, the original GCC 13.3
+match executable rebuilt byte for byte. The native launcher also stayed
+byte-identical. The C++ submission grew to 82,342 UTF-16 units. Its
+CodinGame GCC 11.2 binaries before and after the guard were identical
+after removing debug information and the build ID.

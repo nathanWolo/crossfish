@@ -464,8 +464,8 @@ packed at 15 bits per character on the U15 alphabet (so was the opening book,
 `documentation/minification.md`), so the file is larger in bytes than in
 counted characters; trust the minifier's count, not `wc -c`.
 `cpp_impl/cg_input.cpp` is the C++ submission; the readable source and generated
-headers are intentionally kept separate for review. The file is **82,107
-characters** (17,893 left).
+headers are intentionally kept separate for review. The file is **82,342
+characters** (17,658 left).
 
 **The native submission is `cpp_impl/cg_input_native.py`** (Python 3,
 77,069 characters). It contains the same bot as `cg_input.cpp`, built by clang 23 with

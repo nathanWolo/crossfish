@@ -178,6 +178,14 @@ static bool live(int p, int *d) {
     return (m1 | m2) != 511;
 }
 
+// The bake rounds each product before adding it. On FMA targets GCC can
+// fuse these operations and change the quantized tables. Limit the override
+// to the two float kernels. The native clang build uses -ffp-contract=off.
+#if defined(__FMA__) && defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize("fp-contract=off")
+#endif
+
 // The encoder's embedding of a live pattern (the float operations in this order are the reference).
 static void embed(const Gen &g, const int *d, float *e) {
     float h[ENC0], h2[ENC1];
@@ -208,6 +216,10 @@ static void project(const float (*pw)[W], const float *pb, const float *e, float
         for (int j = 0; j < W; j++) row[j] += ek * pw[k][j];
     }
 }
+
+#if defined(__FMA__) && defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
 
 // Round half to even of x * 2^bits.
 static long long qz(float x, int bits) { return (long long)std::nearbyint((double)x * (double)(1LL << bits)); }

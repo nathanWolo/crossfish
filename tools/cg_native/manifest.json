@@ -16,7 +16,7 @@
     "cpp_impl/codingame_nnue.cpp": "b4ec4056db530cf5e8af6bc45b8ec77f1e2b4a4e35e7451b3a09915a8cd4ce1f",
     "cpp_impl/d16_helpers.hpp": "dcdab1be687b2d239218d232d156166c5b3057f8f8415337379a01c682f5a131",
     "cpp_impl/macro_eval.hpp": "6a9a3f573ce63d1cbe4b0994c11009d370cd6b7f05e5c5fa22fcd478567e196b",
-    "cpp_impl/nnue_b64.hpp": "67682a0be3f3cc679348a1598f397527281eb56e69e0538c89d3573f4ed9c10a",
+    "cpp_impl/nnue_b64.hpp": "9f27a91a72417176a24e825c703e80fcb01aa77ca657a525fa709144b136bbd0",
     "cpp_impl/nnue_b64_net.hpp": "e29d72187a8eec6d31884cfd5eb3e0b16f2eb1ff1a11d79a861d3d4d7c8e18fe",
     "cpp_impl/play_book.hpp": "024eef84e35268e2461c57c03e60115d35e74177d4e7d70490e2425262a44b74",
     "cpp_impl/play_book_data.hpp": "1a8433abe0dc92b74dbe300e49ff53ceb655ba7ed44321cd88e522f0d9a3c80e",

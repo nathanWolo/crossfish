@@ -358,6 +358,11 @@ problem: a `-ffp-contract=fast` clang probe gave d5 568,400 /
 16181874137760093601 and d9 1,900,242 / 7394445440528116680, failing at every
 depth. A g++ probe failed at d9 (1,900,323 / 7272222239604433505).
 
+Since section 70, `nnue_b64.hpp` disables contraction inside `embed` and
+`project` when GCC targets FMA. This also covers standalone builds that
+do not use the repository Makefile. Keep the explicit clang flag in the
+native build. The GCC guard has no effect on the native binary.
+
 ## 5. Why it is faster, and what did not help
 
 Speed was measured on a ThinkPad P-core. The metric is user-mode cycles
