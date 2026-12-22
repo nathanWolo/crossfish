@@ -4705,3 +4705,193 @@ did not. The round's full write-up is
 [reports/round16](reports/round16/REPORT.md); the evidence is in
 `datasets/nnue2/FINDINGS.md` (L13, H13, A16-A19) and the round's dated
 log, `datasets/nnue2/r16/README.md`.
+
+---
+
+## 70. Search high-scoring late moves one ply deeper (21 December 2026)
+
+The new search beat the October W1 freeze (`219f0f8`) at 90 ms in 7,536
+games, **+5.26 ± 4.18 Elo** at the stopping point. Neither side lost on
+time. Only late move reductions (LMR) changed the tree. The net, move
+order, opening policy and clock are unchanged.
+
+### The rule
+
+Several moves can score well at the same node. A quiet move ranked third
+or later used to receive the same reduction as any other quiet move at that
+rank and depth. Now it gets one ply less reduction if its ordering score
+is at least 100. The other route to LMR requires a negative score, so the
+change cannot affect captures or the first two moves. The score includes both
+history terms, killers, the countermove and local tactics, with a penalty
+for giving the opponent free choice. The threshold uses the existing score
+scale, where a block earns 75 and a killer square earns 25.
+
+The search compares the packed key directly. Smaller keys rank higher and
+the low byte holds the move, so the threshold includes all low bytes at 100.
+The principal-variation discount still applies. Both discounts stop at zero
+and the usual depth cap is applied afterwards. A reduced probe that beats
+alpha still gets the full-depth check.
+
+### What led to the experiment
+
+The first trial applied LMR to the second ordered move whenever it was
+quiet at a non-PV node. It reached the 2,800-game cap at 20 ms with
+565 wins, 1,632 draws and 603 losses, −4.72 ± 7.51 Elo, LLR −2.452
+(offset 0, pentanomial 44/327/689/303/37, zero timeouts). Inconclusive.
+Dev went back to the freeze.
+
+In a separate diagnostic build of the freeze, two copies played 56 games
+at 55 ms from six random legal plies, through at most move 60. At depths
+2–9, one in 16 reduced probes that failed low was tried one ply deeper
+against the same window. The diagnostic disabled nested probes and kept
+the original result, but the extra search could affect the tables and
+consumed time. The numbers describe this sample only.
+
+Of 10,225,741 sampled fail-lows, 103,870 beat alpha on the deeper try.
+Moves scoring at least 100 accounted for 36.9% of probes and 57.6% of
+those reversals. The rate was 1.59% at or above 100 (59,873 of 3,776,761)
+and 0.68% below (43,997 of 6,448,980).
+Move rank also affects the rate, so I used this sample only to motivate
+the test in games.
+
+### Matches against the W1 freeze
+
+Ryzen 7 5800XT, Ubuntu 24.04 under WSL2, g++ 13.3 at the repository's
+`-O3` flags. Each opening was played with colours swapped. Offsets count
+pairs in the frozen book's traversal. The two sequential tests used
+logistic Elo hypotheses 0 and +5, a pentanomial likelihood and bounds ±3.
+Their estimates are subject to stopping bias.
+
+| Budget | Pair offset | Workers | W / D / L | Pentanomial | Elo ± 95% | LLR |
+| --- | ---: | ---: | --- | --- | ---: | ---: |
+| 20 ms screen | 1,500 | 7 | 262 / 672 / 186 | 9 / 98 / 279 / 156 / 18 | +23.61 ± 11.46 | +3.017 |
+| 90 ms official | 20,000 | 6 | 1,359 / 4,932 / 1,245 | 59 / 766 / 2,018 / 852 / 73 | +5.26 ± 4.18 | +3.023 |
+
+Both passed with zero timeouts. The official run's slowest replies were
+93.74 ms for Prev and 95.84 ms for Dev under the external 100 ms referee.
+The screen used an inline key comparison. The official build put the same
+comparison in `adjust_lmr` and tested all 81 cells at scores 99, 100 and
+101, including the PV discount and the zero floor. The two implementations
+agree on node counts and checksums at depths 5, 7, 9, 12 and 13 over 120
+positions each.
+
+**Fixed-length follow-up.** Before starting this check, I set aside 3,000
+fresh pairs at offset 10,000 and fixed the game count at 6,000. The same
+binary as the 90 ms test ran at 53 ms with seven workers, the desktop
+budget from section 67. I did not recalibrate it against the ladder.
+
+Dev won 1,174, drew 3,786 and lost 1,040, **+7.76 ± 4.81 Elo** (95%
+interval +2.95 to +12.57, pentanomial 56/609/1536/743/56). Neither side
+timed out. The final LLR was +4.350. I set `SPRT_LLR_BOUND=1000000` to
+disable early stopping, so the harness printed `INCONCLUSIVE` at the cap
+as expected. This estimate uses every game in the fixed sample. It is
+separate from the 90 ms decision.
+
+**Cost.** The 90 ms harness's one-second start-position rates were
+11,871,104 nodes/s for Prev and 10,237,824 for Dev. On
+`bench_ab nodes 400 10 4242` Dev searched 1.7% more nodes at 99.5% of
+Prev's rate. On `bench_ab walk 24 36 53` (864 searches each), Dev searched
+93.4% as many nodes and finished 14.52 plies on average against 15.50.
+The gain came with a shallower completed iteration on this walk.
+
+**Reproduction.** Commit `5a9e04f` preserves the tested Dev against the
+unmodified Prev. From that commit on the test host, run
+
+```bash
+make test
+make verify
+SPRT_THREADS=6 SPRT_GAME_OFFSET=20000 taskset -c 4,6,8,10,12,14 make sprt
+SPRT_THREADS=7 SPRT_GAME_OFFSET=10000 SPRT_THINK_MS=53 SPRT_MAX_GAMES=6000 \
+  SPRT_LLR_BOUND=1000000 taskset -c 2,4,6,8,10,12,14 make sprt
+```
+
+The following freeze puts the same search in both headers. Running
+`make sprt` at the freeze compares the new engine with itself.
+
+### Keeping the CodinGame port within its speed budget
+
+The first direct port failed the GCC 11.2 performance gate. Its full-budget
+nodes/ms ratio against `219f0f8` was **0.949** (95% interval 0.937–0.962).
+The gate allows a 5% slowdown. I kept the tested Dev and Prev unchanged
+and optimized the standalone port.
+
+- Subtract both discounts before clamping at zero. At depth one the depth
+  cap already forces zero. Store the 64 × 81 reduction table in bytes
+  (largest value 18) and index by move rank, which is at most 80.
+- Use the existing winning-square lookup to identify live global threats.
+  For futility pruning, the margin per ply lies between 15 pawns and the
+  phase cap. Skip counting live empty squares when even the smallest
+  margin rules out pruning or the largest margin already permits it.
+- Tune GCC for Haswell as in the native build, keeping the same instruction
+  set. Remove the two ignored `optimization` and `option` pragmas.
+
+Separate checks matched the LMR calculation in 16,796,160 cases (depths
+1–81, ranks 1–80 counting from zero, all cells, both PV and capture flags
+and eight scores), the threat lookup on all 15,248 nonwinning macro masks
+with disjoint blockers, and the margin decision in 27,224 combinations of
+phase, threat, empty count and score gap. A development run on 24 paired
+games (seeds 7320–7343) measured 0.987 of the baseline's nodes/ms. That
+run helped select the port.
+
+### Checks
+
+- `make test` passed all 34 C++ tests and 10 Python rules tests. The tool
+  suite ran 126 tests with one expected skip. `make verify` passed.
+- `bench` matched the two frozen engines. `port-check` and `cg-min-check`
+  matched at depths 5, 7 and 9. The screen, official Dev, frozen Dev and
+  Prev, readable and minified C++ builds (including g++ 11.2 with
+  CodinGame's flags) and native launcher agreed at all eight
+  [selfcheck settings](native_build.md#4-checks) through depth 16.
+- Two Ubuntu 22.04 builds with LLVM 23.1.2 and g++ 11.4 headers produced
+  identical launchers. `CF_PROTOCOL_GAMES=100 make cg-native-check` passed
+  100/100 games with no book replies. The slowest first turn took 307.1 ms.
+  Across 1,100 later replies the median was 90.1 ms and the maximum 90.5 ms.
+- The full GCC 11.2 gate on `c68e0c4` passed locally against `219f0f8` with three
+  workers and the default thresholds. The C++ file matched a fresh
+  minification, 82,107 UTF-16 units. Full-budget throughput was 10,937
+  vs 11,170 nodes/ms over 16 pairs, **0.979** (95% interval 0.962–0.997).
+  The CodinGame build ran at 98% of its `-O3` rate. First replies took at
+  most 245 ms and later replies had a 90.2 ms p99, 90.4 ms maximum.
+  The 90 ms smoke match went 67/82/51 with zero timeouts, +28 ± 37 Elo.
+  All 40 additional protocol games passed with the book disabled.
+
+### Native launcher match
+
+Did the gain survive the port? I fixed a second 53 ms sample at 4,000
+games before starting the match. The new `cg_input_native.py` (`65767703…`)
+played the launcher committed at `219f0f8` (`ef1a2631…`). Each ran in
+`match` mode through `roundrobin.py`'s `MatchBot` and `play_one` with its
+100 ms referee. Seven workers each pinned both launchers and their referee
+to one physical core. Each game started with `NEW` and the opening replay.
+
+The candidate won 786, drew 2,536 and lost 678, **+9.38 ± 5.74 Elo**
+(95% interval +3.65 to +15.12, pentanomial 27/388/1082/456/47).
+No timeouts. The slowest replies were 54.18 ms for the new launcher and
+56.85 ms for the old one. I checked all 2,000 pairs against the frozen
+SPRT book traversal (offsets 30,000–31,999, fingerprint
+`5306913481027657611`), replayed the openings for legality and recomputed
+the estimate with `tools/sprt_merge.py`'s `pentanomial_elo`. Each opening
+was used once per colour. This was local self-play. No ladder submission
+was made.
+
+### Reproducing the evaluation across compilers
+
+The Ubuntu 26.04 CI job on `c68e0c4` failed the pinned NNUE table hashes
+for T, TP and F. I reproduced the same three mismatches on both `219f0f8`
+and `c68e0c4` with GCC 15.2 targeting `x86-64-v3`. The default target in
+my Ubuntu 26.04 container passed. Fusing a multiply and add during the
+start-up bake can change the final integer after rounding. The old
+standalone build with FMA still matched at depths 5 and 7, but at depth 9
+it searched 1,934,639 nodes instead of 1,930,524.
+
+On FMA-enabled GCC targets, `nnue_b64.hpp` now disables contraction only
+in the encoder and projection functions. The expected hashes and weights
+are unchanged. The 34 C++ tests, verification, port checks, minified build
+checks and both Python suites passed with `-march=x86-64-v3`. The depth-9
+and depth-16 fingerprints matched again.
+
+With this guard applied to the pre-freeze source, the original GCC 13.3
+match executable rebuilt byte for byte. The native launcher also stayed
+byte-identical. The C++ submission grew to 82,342 UTF-16 units. Its
+CodinGame GCC 11.2 binaries before and after the guard were identical
+after removing debug information and the build ID.

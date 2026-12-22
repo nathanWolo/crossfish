@@ -1,5 +1,4 @@
 #pragma GCC optimize("O3")
-#pragma GCC optimization("unroll-loops")
 #include <iostream>
 #include <cstring>
 #include <cstdint>
@@ -19,8 +18,8 @@
 #include <limits>
 #include <mutex>
 #include <immintrin.h>
-#pragma GCC option("arch=native", "tune=native", "no-zero-upper")
-#pragma GCC target("avx2,bmi,bmi2,lzcnt,popcnt")
+// Use the native build's Haswell tuning with the existing instruction set.
+#pragma GCC target("avx2,bmi,bmi2,lzcnt,popcnt,tune=haswell")
 
 // CodinGame compiles without -O: GCC then inlines only always_inline
 // functions, so the hot path must not call std::array/std::min/std::max.
@@ -126,6 +125,9 @@ template <class T> struct cf_heap_array {
 // rescaled by 1/1.0787. The encoder widths come from the header; the per-node
 // code is unchanged (only the bake is wider). No opening book (the 4 4 opener
 // stays). Bookless at CodinGame compute, N=4000: +13.8 +/- 5.9 Elo vs r14.
+// Search (2026-12-21, section 70). Reduce high-scoring late moves one ply
+// less. At 90 ms vs W1, 1,359 wins, 4,932 draws, 1,245 losses, +5.26 +/-
+// 4.18 Elo, LLR +3.023 (0 vs +5), zero timeouts.
 //a struct representing a 3x3 board with 16 bit integers
 struct MiniBoard {
     cf_array<int, 2> markers = {0, 0};
@@ -994,6 +996,8 @@ class CrossfishDev {
         static constexpr int EARLY_MARGIN_MOVES = 28;
         static constexpr int RFP_EARLY_PAWNS = 25;
         static constexpr int FP_EARLY_PAWNS = 20;
+        static constexpr int FP_MIN_PAWNS = 15;
+        static_assert(FP_PAWNS >= FP_MIN_PAWNS && FP_EARLY_PAWNS >= FP_MIN_PAWNS);
         static constexpr int QDELTA_PAWNS = 350;
         static constexpr int IIR_MIN_DEPTH = 4;
         // ProbCut (crossfish_dev.hpp): depth >= 5 null-window nodes try the
@@ -1139,7 +1143,8 @@ class CrossfishDev {
         static constexpr int LMR_DIV = 100;
         static constexpr int LMR_MAX_DEPTH = 64;
         static constexpr int LMR_MAX_MOVES = 81;
-        static inline int lmr_table[LMR_MAX_DEPTH][LMR_MAX_MOVES];
+        // The largest reduction here is 18. One byte keeps the table near 5 KiB.
+        static inline uint8_t lmr_table[LMR_MAX_DEPTH][LMR_MAX_MOVES];
         static inline std::once_flag lmr_table_once;
 
         // Precomputed so no logs run in the move loop. Row 0 stays zero (log(0)).
@@ -1558,28 +1563,20 @@ class CrossfishDev {
         // 0.1-0.3% of cases at these margins while the board is still open.
         // The margin only ever tightens: widening it elsewhere (section 59's
         // R4 for RFP) cost more nodes than the prunes it saved.
-        // True when `mine` holds two miniboards of a global line whose third is
-        // not in `blockers` (the opponent's or drawn miniboards).
-        static __attribute__((always_inline)) bool global_threat(int mine, int blockers) {
-            static constexpr int LINES[8] = {0007, 0070, 0700, 0111, 0222, 0444, 0421, 0124};
-            for (int i = 0; i < 8; i++) {
-                const int l = LINES[i];
-                if (__builtin_popcount(mine & l) == 2 && (l & ~mine & blockers) == 0) return true;
-            }
-            return false;
-        }
         static __attribute__((always_inline)) int fp_pawns(const FastBoard &board) {
             const int base = board.n_moves < EARLY_MARGIN_MOVES ? FP_EARLY_PAWNS : FP_PAWNS;
             const int us = board.n_moves & 1;
             const int blockers = board.mini_board_states[us ^ 1] | board.mini_board_states[2];
-            if (global_threat(board.mini_board_states[us], blockers)) return base;
+            // Winners have already returned. A free winning square on the
+            // macro board indicates a live global threat.
+            if (fast_win_moves_open[board.mini_board_states[us]] & ~blockers) return base;
             int empties = 0;
             for (int live = (~board.out_of_play) & 511; live; live &= live - 1) {
                 const int mb = __builtin_ctz(live);
                 empties += __builtin_popcount(
                     ~(board.mini_boards[mb].markers[0] | board.mini_boards[mb].markers[1]) & 511);
             }
-            const int open = empties >= 60 ? 15 : empties >= 45 ? 20 : empties >= 30 ? 50 : base;
+            const int open = empties >= 60 ? FP_MIN_PAWNS : empties >= 45 ? 20 : empties >= 30 ? 50 : base;
             return open < base ? open : base;
         }
 
@@ -1776,9 +1773,14 @@ class CrossfishDev {
                     }
                 }
 
-                int futility_margin = fp_pawns(board) * eval_weights[PAWN_IDX];
+                // The dynamic margin is always between 15 and the phase cap.
+                // Only count live squares when the result depends on the tier.
+                const int gap = alpha - static_eval;
+                const int scale = depth * eval_weights[PAWN_IDX];
+                const int cap = board.n_moves < EARLY_MARGIN_MOVES ? FP_EARLY_PAWNS : FP_PAWNS;
                 can_futility_prune = alpha > -CORR_MATE_BOUND && alpha < CORR_MATE_BOUND
-                    && (static_eval + futility_margin * depth <= alpha);
+                    && gap >= FP_MIN_PAWNS * scale
+                    && (gap >= cap * scale || gap >= fp_pawns(board) * scale);
             }
             if (pv_node && !tt_hit && depth > 2) {
                 search(board, 1, ply, alpha, beta);
@@ -1964,13 +1966,10 @@ class CrossfishDev {
                         &transposition_table[
                             board.tt_hash & (tt_bucket_count - 1)], 0, 1);
                     int reduction = 0;
-                    bool do_lmr =
-                        (move_keys[i] > MOVE_KEY_ZERO || (i >= 2 && !capture));
-                    if (do_lmr) {
-                        reduction = lmr_table[cf_min(depth, LMR_MAX_DEPTH - 1)][cf_min(i, LMR_MAX_MOVES - 1)];
-                        if (pv_node && reduction > 0) reduction--;
+                    if (depth > 1 && (move_keys[i] > MOVE_KEY_ZERO || (i >= 2 && !capture))) {
+                        const int base = lmr_table[cf_min(depth, LMR_MAX_DEPTH - 1)][i];
+                        reduction = cf_min(depth - 1, adjust_lmr(base, pv_node, move_keys[i]));
                     }
-                    if (reduction > depth - 1) reduction = cf_max(0, depth - 1);
                     val = -search_child(board, depth - 1 - reduction + extension, ply + 1, -alpha - 1, -alpha);
                     // Reduced searches are not allowed to fail high unchallenged.
                     if (val > alpha) {
@@ -2317,6 +2316,13 @@ class CrossfishDev {
         static constexpr int MOVE_KEY_BIAS = 1 << 20;
         // Keys with score < 0, i.e. (BIAS - score) > BIAS, all exceed this.
         static constexpr int MOVE_KEY_ZERO = (MOVE_KEY_BIAS << 8) | 255;
+        // Several good moves can compete at one node. Give a late move
+        // scoring at least 100 one extra ply, on top of the PV adjustment.
+        // Include every tie at 100 regardless of the packed move's low byte.
+        static constexpr int MOVE_KEY_STRONG = ((MOVE_KEY_BIAS - 100) << 8) | 255;
+        __attribute__((always_inline)) static int adjust_lmr(int reduction, bool pv_node, int key) {
+            return cf_max(0, reduction - int(pv_node) - int(key <= MOVE_KEY_STRONG));
+        }
         __attribute__((always_inline)) static int pack_move_key(int score, FastMove move) {
             return ((MOVE_KEY_BIAS - score) << 8) | move;
         }

@@ -1,12 +1,12 @@
 # Native CodinGame submission (clang build in a Python 3 launcher)
 
-**The live CodinGame submission is `cpp_impl/cg_input_native.py`** (from
-5 October 2026, ladder submissions 41456153 and 41456253). It is a Python 3
+**The native CodinGame submission is `cpp_impl/cg_input_native.py`** (first
+used on 5 October 2026, ladder submissions 41456153 and 41456253). It is a Python 3
 file that carries the bot as a Linux x86-64 executable compiled by clang, and
 runs it. The bot inside is the same `codingame_nnue.cpp` that
-`cpp_impl/cg_input.cpp` holds, and it searches exactly the same tree: identical
-node counts and checksums at depths 5, 7 and 9. clang's code generation makes
-it about **7.5% faster** than CodinGame's own g++ build of the paste file. At
+`cpp_impl/cg_input.cpp` holds. Both builds produce identical node counts and
+checksums at depths 5, 7 and 9. In the original October comparison, the clang
+build ran about **7.5% faster** than CodinGame's own g++ build of the paste file. At
 62 ms per move, a GSPRT [0, 5] accepted H1 after 5,400 games, which is about
 **+6 to +8 Elo**.
 
@@ -17,7 +17,7 @@ language set to C++ (see **Switching back**).
 
 | File | |
 | --- | --- |
-| `cpp_impl/cg_input_native.py` | Generated: the submission (77,297 UTF-16 units, 22,703 under the cap; net W1, no book, built 2026-10-10). Committed, like `cg_input.cpp`. Never hand-edit it. |
+| `cpp_impl/cg_input_native.py` | Generated submission (77,069 UTF-16 units, 22,931 under the cap, W1 with score-aware LMR, no book, built 2026-12-21). Committed, like `cg_input.cpp`. Never hand-edit it. |
 | `tools/cg_native/manifest.json` | Generated: the build record. Holds the binary's and the file's sha256, the toolchain, the flags, the symbol versions, and the hashes of the sources it was built from. |
 | `tools/cg_native/build.sh` | Builds the binary, checks it against CodinGame's runtime, then packs it (`make cg-native`). |
 | `tools/cg_native/pack.py` | xz + U15 packer and the launcher template. |
@@ -242,6 +242,16 @@ reproduced the live file byte for byte: binary 278,720 B
 sources differ from the live build's only in comments, so the manifest's
 source hashes differ while the binary does not.
 
+**W1 with score-aware LMR (2026-12-21, improvement log section 70)** was
+built twice in Ubuntu 22.04 with LLVM 23.1.2 and g++ 11.4.0 headers. Both
+builds produced the same 281,992-byte binary
+(`6f71bd3c03b9d38f595dd172d97aad1ffa74668df3714fb46b334e20c9cd74f4`),
+142,520-byte xz stream and 77,069-unit launcher
+(`65767703e9d3fb1490497e693fe4dc179e491461bbe5a47eae94696496516c2e`).
+Rebuilding the October baseline in that container changed only one byte
+of its ELF file, the Ubuntu package revision in the `.comment` section
+(`22.04.3` to `22.04.5`).
+
 **W1 (2026-10-10, improvement log section 69)** was built on the Dell by the
 route above from an LF export of its commit: binary 282,056 B
 (`e631630421d28a47f2305c3b5170c10d7c257dedc1edb2de87ea3414b4abb125`), xz
@@ -274,11 +284,14 @@ same file.
    counts, search checksum, the book line and the book table checksum. The
    book line must read `book=ok`, or `book=none` when `play_book_data.hpp` is
    the no-book payload (`PLAY_BOOK_ENTRIES 0`, [play_book.md](play_book.md)).
-   The current values (main since 2026-10-10: net W1 + ProbCut, no book) are
-   581,761 / 2961480880280574853, 870,788 / 17722219369592891007 and
-   1,933,752 / 17063734611541076025, with `book=none entries=0
-   table_checksum=1469598103934665603` (an empty table). Before it (r14, the
-   deep-search second-player book): 568,480 / 14701287764179133873, 884,055 /
+   The current values (2026-12-21, W1 with score-aware LMR) are
+   583,346 / 3069446106930252530, 857,329 / 8765999344108805716 and
+   1,930,524 / 8188696229400308904, with `book=none entries=0
+   table_checksum=1469598103934665603` (an empty table).
+   The October W1 build gave 581,761 / 2961480880280574853,
+   870,788 / 17722219369592891007 and 1,933,752 / 17063734611541076025.
+   The earlier r14 build with the deep-search second-player book gave
+   568,480 / 14701287764179133873, 884,055 /
    7700840096549893098 and 1,891,725 / 2284235251857539044, with book=ok,
    10,474 entries and table checksum 10147742875230593747. These are the
    numbers `port-check`, `cg-min-check` and the CG-flags build give. The table
@@ -287,13 +300,24 @@ same file.
    by `play_book_check` and the unit tests on the readable build, and through
    the launcher only by step 3, in the games that reach and draw them (an
    alternative after which the book ends changes no hashed byte). Outside this
-   check, `selfcheck 30 13` and `selfcheck 20 16` (W1: 2,397,704 /
+   check, `selfcheck 30 13` and `selfcheck 20 16` (October W1: 2,397,704 /
    10765171953305468990 and 6,365,625 / 13532556547547119207; r14: 2,791,649 /
    15576534853043927231 and 5,250,040 / 18090966638842159638) also depend on
    the Zobrist keys, so comparing them with the live file also catches a
-   build against other keys (libc++). W1 at the other settings checked at its
+   build against other keys (libc++). October W1 at the other settings checked at its
    ship: `60 11` 2,175,739 / 6273588726557586242, `25 15` 4,136,091 /
    657249701197255696, `200 6` 1,147,995 / 9992545704861880294.
+   With the December LMR change, the additional checks give the following
+   search fingerprints.
+
+   | Positions | Depth | Nodes | Checksum |
+   | ---: | ---: | ---: | ---: |
+   | 30 | 13 | 2,829,095 | 12107853679993503455 |
+   | 20 | 16 | 5,997,019 | 9373393713836504979 |
+   | 60 | 11 | 2,187,088 | 1542455093265183274 |
+   | 25 | 15 | 4,243,801 | 11777050246501873653 |
+   | 200 | 6 | 1,142,934 | 17470363561258005970 |
+
 3. **Protocol.** It plays 40 CodinGame-protocol games through the launcher
    (`tools/play_book_protocol_check.py`) against the text book that
    `bin/play_book_text_dump` decodes from the payload. The book check is
@@ -333,6 +357,11 @@ search. **`-ffp-contract=off` is required.** The fingerprint catches the
 problem: a `-ffp-contract=fast` clang probe gave d5 568,400 /
 16181874137760093601 and d9 1,900,242 / 7394445440528116680, failing at every
 depth. A g++ probe failed at d9 (1,900,323 / 7272222239604433505).
+
+Since section 70, `nnue_b64.hpp` disables contraction inside `embed` and
+`project` when GCC targets FMA. This also covers standalone builds that
+do not use the repository Makefile. Keep the explicit clang flag in the
+native build. The GCC guard has no effect on the native binary.
 
 ## 5. Why it is faster, and what did not help
 

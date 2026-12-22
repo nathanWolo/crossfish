@@ -10,9 +10,8 @@ The bot plays without an opening book since 2026-10-09 (the 4 4 opener is
 hard-coded).
 `cpp_impl/codingame_nnue.cpp` is the readable CodinGame engine and includes
 the eval headers; `cpp_impl/cg_input.cpp` is the bundled/minified C++ file.
-**The live CodinGame submission is `cpp_impl/cg_input_native.py`**: the same
-bot compiled by clang (about 7.5% faster than CodinGame's own g++ build), in
-a Python 3 launcher; `cg_input.cpp` is its reference and fallback
+**The CodinGame submission file is `cpp_impl/cg_input_native.py`**. Its Python 3
+launcher runs the same bot compiled by clang. `cg_input.cpp` is its reference and fallback
 ([native build](documentation/native_build.md)). Local SPRT compares `cpp_impl/crossfish_dev.hpp` against
 the frozen previous in `cpp_impl/crossfish_prev.hpp`.
 `cpp_impl/cg_legend_hce.cpp` is a snapshot from the first Legend hit. The
@@ -465,16 +464,16 @@ packed at 15 bits per character on the U15 alphabet (so was the opening book,
 `documentation/minification.md`), so the file is larger in bytes than in
 counted characters; trust the minifier's count, not `wc -c`.
 `cpp_impl/cg_input.cpp` is the C++ submission; the readable source and generated
-headers are intentionally kept separate for review. The file is **82,191
-characters** (17,809 left).
+headers are intentionally kept separate for review. The file is **82,342
+characters** (17,658 left).
 
-**The live submission is `cpp_impl/cg_input_native.py`** (language: Python 3,
-77,297 characters): the same bot as `cg_input.cpp`, built by clang 23 with
+**The native submission is `cpp_impl/cg_input_native.py`** (Python 3,
+77,069 characters). It contains the same bot as `cg_input.cpp`, built by clang 23 with
 `-O3 -march=haswell`, xz-compressed and U15-encoded into a launcher that execs
-it. It searches the identical tree about 7.5% faster than CodinGame's g++
-build of the paste (GSPRT [0, 5] H1 at 5,400 games at 62 ms, about +6 to +8
-Elo). `make cg-native` rebuilds it (Linux only) and `make cg-native-check`
-proves it; see [native_build.md](documentation/native_build.md), which also
+it. In the original October test the native build searched the same tree
+about 7.5% faster than CodinGame's g++ build (GSPRT [0, 5] H1 at 5,400 games
+at 62 ms, about +6 to +8 Elo). `make cg-native` rebuilds it on Linux and
+`make cg-native-check` verifies it. See [native_build.md](documentation/native_build.md), which also
 covers the rules (fine on the bot-programming ladder, not in contests) and
 how to switch back to the C++ paste.
 
@@ -530,6 +529,16 @@ are in `documentation/play_book.md`.
 
 ## Latest strength result
 
+On 2026-12-21, the new search passed the official 90 ms SPRT against
+the October W1 freeze (`219f0f8`) after 7,536 games. The result was
+**+5.26 ± 4.18 Elo**, LLR +3.023 (0 vs +5), with no timeouts.
+Quiet moves ranked third or later now get one ply less reduction when
+their ordering score reaches 100. This keeps more depth for promising
+alternatives. At 53 ms, fixed samples on fresh openings gave **+7.76 ±
+4.81 Elo** for Dev in 6,000 games and **+9.38 ± 5.74 Elo** for the native
+launcher in 4,000 games. See [improvement log §70](documentation/improvement_log.md#70-search-high-scoring-late-moves-one-ply-deeper-21-december-2026)
+for the experiment and how to reproduce the match before the freeze.
+
 On 2026-10-09 the net **r16_x128_l2400_s1601_rs** ("W1") replaced
 r14_d5_final_s2_rs as the evaluation, and the bot dropped its opening book
 (improvement log section 69). W1 starts from r14's unscaled checkpoint
@@ -565,9 +574,9 @@ Fancheng, Daporan and Apostolique; FINDINGS A19). W1 (#6 30.55, #6 30.61;
 resubmitted 2026-10-10, #8 30.21 and #9 29.97) is the live build. The first turn, which now bakes the wider
 encoder, takes about 415 ms on the Dell of its 1,000 ms (no timeout on our
 side in the four agents' 1,040 ladder games).
-The paste file is **82,191 characters** (17,809 left) and the
-native launcher **77,297**. `main`'s launcher is not the live file byte for
-byte: the live one (`dd33df97…`, 82,112 characters) was built before the
+The October W1 paste file was **82,191 characters** (17,809 left) and the
+native launcher **77,297**. The live launcher at the time
+(`dd33df97…`, 82,112 characters) was built before the
 no-book mode existed, from runtime B's format-1 book code and a hand-written
 empty book that its fingerprint check refused; it plays identically (the
 selfchecks match at eight settings; only the book line differs, book=FAILED
@@ -722,8 +731,7 @@ Timeouts: Prev=35 Dev=33
 
 See section 58 of the improvement log.
 
-The shipped engine is `main`'s `cpp_impl/cg_input.cpp` (live as its native
-build `cg_input_native.py`): the round-eleven search with the mate-window
+The October W1 submission used the round-eleven search with the mate-window
 pruning fix and ProbCut, the pattern-generator NNUE as its whole evaluation
 (net r16_x128_l2400_s1601_rs since 2026-10-09, r14_d5_final_s2_rs from
 2026-10-04, r13w_20 before it), the CodinGame-compiler inlining work, and no
@@ -785,6 +793,7 @@ the 50,000-position book; the improvement-log section has the full record.
 
 | Date | Step | Result | Log |
 | --- | --- | --- | ---: |
+| 2026-12-21 | Reduce late moves one ply less at ordering score ≥ 100 | 90 ms vs W1, 1,359–4,932–1,245, +5.26 ± 4.18 Elo, LLR +3.023 PASS, no timeouts | §70 |
 | 2026-10-09 | NNUE net r16_x128_l2400_s1601_rs (W1): r14's unscaled checkpoint widened to a 27-128-128-32 encoder, then 2.4G more rows; no opening book | bookless engines: vs r14 20 ms GSPRT [0, 5] H1 at N=2310, +15.20 ± 9.08; at CodinGame compute N=4000, +13.82 ± 5.94; vs its enc64 control C3 H1 at N=10930, +5.12 ± 4.12; ladder below resolution (four W1 agents vs a same-evening r14 control: P2 -0.046, clustered 95% [-0.090, +0.010]; P1 -0.024, 95% [-0.047, +0.003]) | §69 |
 | 2026-10-08 | Deep-search second-player opening book (snapshot s5 of the P2 book builder; payload format 2, up to three moves per position) | ladder, second player vs the fixed top 7: 0.207 ± 0.040 (n 75) against 0.063 ± 0.019 with the old book (+0.143 ± 0.044); no second-player book 0.231 ± 0.043; placements #4 32.32, #3 32.69 | §68 |
 | 2026-10-07 | ProbCut (depth >= 5, first 3 moves, depth - 4 against beta + 60 pawns) | N=1584, 328-1001-255, +16.0 ± 9.2, LLR +3.03 PASS; +0.42 ply at 90 ms; at CG compute N=2534, +16.3 ± 8.0, LLR +4.15 PASS | §67 |
